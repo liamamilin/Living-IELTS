@@ -459,6 +459,58 @@ button:active { transform: scale(0.97); }
 .wf-pos { font-size: 10.5px; font-weight: 800; color: var(--accent-indigo); text-transform: uppercase; }
 .wf-word { font-size: 17px; font-weight: 900; color: var(--ink-primary); }
 
+/* Cognitive-First Layer: Bottleneck Finder, Nature Badge & Counterexample Card */
+.bottleneck-box {
+  margin-top: 18px; padding: 16px 18px; border-radius: var(--radius-md);
+  background: var(--bg-subtle); border: 1px solid var(--border-soft);
+}
+.bottleneck-kicker {
+  font-size: 11.5px; font-weight: 800; color: var(--accent-indigo);
+  text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 8px;
+}
+.bottleneck-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px;
+}
+.bottleneck-btn {
+  text-align: left; padding: 10px 12px; border-radius: 10px;
+  background: var(--bg-card); border: 1px solid var(--border-soft);
+  display: flex; flex-direction: column; gap: 4px;
+}
+.bottleneck-btn:hover { border-color: var(--accent-indigo); background: var(--accent-indigo-bg); transform: translateY(-1px); }
+.bottleneck-symptom { font-size: 12.5px; font-weight: 700; color: var(--ink-primary); line-height: 1.4; }
+.bottleneck-target { font-size: 11px; font-weight: 800; color: var(--accent-teal); }
+
+.hero-badges-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.hero-badges-row .stage-eyebrow { margin-bottom: 0; }
+.cog-nature-pill {
+  display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 800;
+  padding: 4px 11px; border-radius: 99px; border: 1px solid transparent;
+}
+.cog-mechanism { background: var(--accent-indigo-bg); color: var(--accent-indigo); border-color: rgba(30, 64, 175, 0.22); }
+.cog-convention { background: var(--warm-amber-bg); color: var(--warm-amber); border-color: rgba(180, 83, 9, 0.25); }
+.cog-hybrid { background: var(--seed-green-bg); color: var(--seed-green); border-color: rgba(15, 157, 104, 0.25); }
+.cog-nature-note {
+  margin-top: 10px; font-size: 12.5px; color: var(--ink-secondary);
+  background: var(--bg-subtle); padding: 8px 12px; border-radius: 9px; border: 1px solid var(--border-soft);
+}
+
+.counterexample-card {
+  background: var(--bg-card); border: 1px solid var(--border-soft);
+  border-left: 4px solid var(--tension-red); border-radius: var(--radius-lg);
+  padding: 20px 22px; box-shadow: var(--shadow-sm);
+}
+.counterexample-card .card-kicker { color: var(--tension-red); }
+.ce-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0 12px; }
+.ce-wrong, .ce-right { padding: 12px 14px; border-radius: 12px; font-size: 13.5px; line-height: 1.5; }
+.ce-wrong { background: var(--tension-red-bg); color: #7f1d1d; border: 1px solid rgba(220, 38, 38, 0.22); }
+.ce-right { background: var(--seed-green-bg); color: #064e3b; border: 1px solid rgba(15, 157, 104, 0.25); }
+.ce-tag { font-size: 11px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px; display: block; }
+.ce-why { font-size: 13.5px; color: var(--ink-secondary); margin-bottom: 6px; }
+.ce-scope {
+  font-size: 13px; color: var(--ink-primary); background: var(--bg-subtle);
+  padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border-soft);
+}
+
 /* Toast */
 .toast {
   position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px);
@@ -479,6 +531,6 @@ button:active { transform: scale(0.97); }
   .tree-node { flex: 0 0 auto; width: auto; min-width: 155px; border: 1px solid var(--border-soft); padding: 8px 10px; }
   .sidebar-footer { margin-top: 10px; padding-top: 10px; }
   .input-pledge-card { display: none; }
-  .two-col-cards, .trend-stage { grid-template-columns: 1fr; }
+  .two-col-cards, .trend-stage, .ce-compare { grid-template-columns: 1fr; }
   .hide-sm { display: none; }
 }

@@ -251,6 +251,24 @@
           <button class="btn-secondary" id="cover-open-starred">⭐ Starred Playlist (${starredItems.length})</button>
         </div>
 
+        ${
+          window.COGNITIVE_LAYER && window.COGNITIVE_LAYER.bottlenecks
+            ? `<div class="bottleneck-box">
+                <div class="bottleneck-kicker">🧭 Adaptive Cognitive Entry · Start Where You Actually Get Stuck (按认知卡点直达，不必机械从头学)</div>
+                <div class="bottleneck-grid">
+                  ${window.COGNITIVE_LAYER.bottlenecks
+                    .map(
+                      (b) => `<button class="bottleneck-btn" data-jump="${b.stageId}">
+                        <span class="bottleneck-symptom">${b.symptom}</span>
+                        <span class="bottleneck-target">Jump to ${b.targetLabel} →</span>
+                      </button>`
+                    )
+                    .join('')}
+                </div>
+              </div>`
+            : ''
+        }
+
         <div class="paper-filter-bar">
           <span style="font-size:12px;font-weight:800;color:var(--ink-secondary);">Filter by IELTS Paper (按四科定位):</span>
           ${filters
@@ -497,11 +515,17 @@
     const prevStage = idx > 0 ? DATA.stages[idx - 1] : null;
     const nextStage = idx < DATA.stages.length - 1 ? DATA.stages[idx + 1] : null;
 
+    const cog = window.COGNITIVE_LAYER && window.COGNITIVE_LAYER.stages ? window.COGNITIVE_LAYER.stages[stage.id] : null;
+
     canvasEl.innerHTML = `
       <section class="hero-card">
-        <span class="stage-eyebrow">${stage.kicker} · ${stage.levelTag}</span>
+        <div class="hero-badges-row">
+          <span class="stage-eyebrow">${stage.kicker} · ${stage.levelTag}</span>
+          ${cog ? `<span class="cog-nature-pill cog-${cog.nature}">${cog.natureLabel}</span>` : ''}
+        </div>
         <h2 class="stage-title">${stage.title}</h2>
         <p class="stage-subtitle">${stage.subtitle}</p>
+        ${cog ? `<div class="cog-nature-note"><strong>🧠 Cognitive Guide (认知属性):</strong> ${cog.natureNote}</div>` : ''}
         <div class="tension-box">
           <div class="tension-label">⚡ ${stage.tensionLabel}</div>
           <div class="tension-text">${stage.tensionText}</div>
@@ -532,6 +556,20 @@
                   })
                   .join('')}
               </div>
+            </section>`
+          : ''
+      }
+
+      ${
+        cog
+          ? `<section class="counterexample-card">
+              <div class="card-kicker">⚠️ Counterexample &amp; Scope · Pure Observation (反例与成立边界 · 只看不考)</div>
+              <div class="ce-compare">
+                <div class="ce-wrong"><span class="ce-tag">❌ Looks Right, Fails (失效反例)</span>${cog.wrongExample}</div>
+                <div class="ce-right"><span class="ce-tag">✅ Calibrated (机制校准)</span>${cog.rightExample}</div>
+              </div>
+              <p class="ce-why"><strong>Why it fails (失效原因):</strong> ${cog.whyFails}</p>
+              <div class="ce-scope"><strong>📐 Validity Scope (成立条件):</strong> ${cog.scopeRule}</div>
             </section>`
           : ''
       }
