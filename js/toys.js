@@ -114,6 +114,7 @@ window.BookToys = (function () {
     let tab = 'chunks';
     let exIdx = 0;
     let sliced = true;
+    let blindMode = false;
 
     function render() {
       const tabsHtml = `
@@ -131,14 +132,17 @@ window.BookToys = (function () {
         bodyHtml = `
           <div class="toy-prompt">
             <span>${ex.title}</span>
-            <button class="btn-secondary" id="c-next" style="padding:6px 12px;font-size:12px;">Next Excerpt (${exIdx + 1}/${stage.chunkExcerpts.length}) →</button>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn-ghost ${blindMode ? 'active-slow' : ''}" id="c-blind" style="padding:6px 11px;font-size:12px;">${blindMode ? '👁️ Reveal Text (揭晓原文)' : '🙈 Blind Listen (盲听遮罩)'}</button>
+              <button class="btn-secondary" id="c-next" style="padding:6px 12px;font-size:12px;">Next Excerpt (${exIdx + 1}/${stage.chunkExcerpts.length}) →</button>
+            </div>
           </div>
           <div class="seg-group" style="margin-bottom:14px;">
             <button class="seg-btn ${!sliced ? 'active' : ''}" data-slice="raw">📄 Flat Transcript (逐词平铺)</button>
             <button class="seg-btn ${sliced ? 'active' : ''}" data-slice="sliced">🌬️ Breath Chunks + Signposts (意群切片)</button>
           </div>
           <div class="theater-stage">
-            <div class="live-sentence-display" style="font-size:18px;line-height:1.85;">
+            <div class="live-sentence-display ${blindMode ? 'blind-blur' : ''}" id="c-transcript-box" style="font-size:18px;line-height:1.85;" title="${blindMode ? 'Tap to reveal transcript' : ''}">
               ${
                 !sliced
                   ? escapeHtml(ex.raw)
@@ -151,7 +155,7 @@ window.BookToys = (function () {
                       .join(' ')
               }
             </div>
-            <div style="margin-top:10px;font-size:13.5px;color:var(--ink-secondary);">💡 ${ex.note}</div>
+            <div style="margin-top:10px;font-size:13.5px;color:var(--ink-secondary);">${blindMode ? '👂 Blind Listen Active: press 🔊 Listen first, catch the signpost pivot by ear, then tap the blurred text to verify!' : `💡 ${ex.note}`}</div>
           </div>
           <div class="toy-controls">
             <button class="btn-ghost" id="c-speak">🔊 Listen Excerpt (听读切片)</button>
@@ -225,6 +229,9 @@ window.BookToys = (function () {
         container.querySelectorAll('[data-slice]').forEach((b) =>
           b.addEventListener('click', () => { sliced = b.dataset.slice === 'sliced'; Audio.play('click'); render(); })
         );
+        container.querySelector('#c-blind').addEventListener('click', () => { blindMode = !blindMode; Audio.play('click'); render(); });
+        const tBox = container.querySelector('#c-transcript-box');
+        if (tBox && blindMode) tBox.addEventListener('click', () => { blindMode = false; Audio.play('scan'); render(); });
         container.querySelector('#c-next').addEventListener('click', () => { exIdx = (exIdx + 1) % stage.chunkExcerpts.length; Audio.play('click'); render(); });
         container.querySelector('#c-speak').addEventListener('click', () => speakSafe(ex.raw));
         container.querySelector('#c-go-sig').addEventListener('click', () => { tab = 'signposts'; Audio.play('click'); render(); });
@@ -348,13 +355,26 @@ window.BookToys = (function () {
     let fIdx = 0;
     let activeStep = 0;
     let rIdx = 0;
+    let pickedChunk = null;
     let traced = false;
+
+    function splitContextChunks(contextStr) {
+      const rawParts = contextStr.split(/([,;]|\band\b|\bwhile\b|\bwhich\b|\bthat\b)/i).reduce((acc, part) => {
+        const t = part.trim();
+        if (!t) return acc;
+        if (/^[,;]$/.test(t) && acc.length) { acc[acc.length - 1] += t; return acc; }
+        if (acc.length && acc[acc.length - 1].length < 18) { acc[acc.length - 1] += ' ' + t; return acc; }
+        acc.push(t);
+        return acc;
+      }, []);
+      return rawParts.length >= 2 ? rawParts : [contextStr];
+    }
 
     function render() {
       const tabsHtml = `
         <div class="toy-tabs">
           <button class="toy-tab-btn ${tab === 'flow' ? 'active' : ''}" data-tab="flow">🏛️ 1. Paragraph Flow Blueprints (段落推进骨)</button>
-          <button class="toy-tab-btn ${tab === 'ref' ? 'active' : ''}" data-tab="ref">🔗 2. Reference Chain Tracer (指代回指追踪)</button>
+          <button class="toy-tab-btn ${tab === 'ref' ? 'active' : ''}" data-tab="ref">🔗 2. Reference Chain Explorer (指代点击对照)</button>
         </div>
       `;
 
@@ -384,29 +404,39 @@ window.BookToys = (function () {
           </div>
           <div class="toy-controls">
             <button class="btn-ghost" id="pf-speak">🔊 Listen Full Paragraph (整段精听)</button>
-            <button class="btn-primary" id="pf-go-ref">Trace Reference Chains (指代链解码) →</button>
+            <button class="btn-primary" id="pf-go-ref">Explore Reference Chains (指代链解码) →</button>
           </div>
         `;
       } else {
         const rc = stage.referenceChains[rIdx];
+        const chunks = splitContextChunks(rc.context);
         bodyHtml = `
           <div class="toy-prompt">
-            <span>${rc.title}</span>
+            <span>${rc.title} — Tap which phrase below you think <span class="ref-anchor">${escapeHtml(rc.anchor)}</span> refers back to (点击前文片段对照，不计分):</span>
             <button class="btn-secondary" id="rc-next" style="padding:6px 12px;font-size:12px;">Next Chain (${rIdx + 1}/${stage.referenceChains.length}) →</button>
           </div>
           <div class="theater-stage">
-            <div class="live-sentence-display" style="font-size:18px;line-height:1.8;">
-              <span class="${traced ? 'ref-target' : ''}">${escapeHtml(rc.context)}</span>
+            <div class="live-sentence-display" style="font-size:18px;line-height:1.9;">
+              ${chunks
+                .map((ch, i) => {
+                  const isTargetChunk = traced && rc.target.toLowerCase().split(' ').some((w) => w.length > 4 && ch.toLowerCase().includes(w));
+                  const cls = isTargetChunk ? 'picked-target' : pickedChunk === i ? 'picked-other' : '';
+                  return `<button class="ref-token-btn ${cls}" data-ref-chunk="${i}">${escapeHtml(ch)}</button>`;
+                })
+                .join(' ')}
               <span class="ref-anchor">${escapeHtml(rc.anchor)}</span>
               <span>${escapeHtml(rc.follow)}</span>
             </div>
             <div style="margin-top:12px;font-size:13.5px;color:var(--ink-secondary);">
-              ${traced ? `🎯 <strong>${rc.anchor}</strong> points directly back to: <span style="color:#065f46;font-weight:800;">“${rc.target}”</span><br/>` : ''}
-              💡 ${rc.tip}
+              ${
+                traced
+                  ? `🎯 <strong>${escapeHtml(rc.anchor)}</strong> packages back to: <span style="color:#065f46;font-weight:800;">“${escapeHtml(rc.target)}”</span><br/>💡 ${rc.tip}`
+                  : '👆 Tap any dashed phrase in Sentence 1 to test your intuition — zero scoring, instant reference mapping.'
+              }
             </div>
           </div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-bottom:8px;">
-            <button class="btn-accent" id="rc-trace">${traced ? '🔄 Hide Highlight' : '🔍 Trace Backward Anchor (一键亮出回指目标)'}</button>
+            <button class="btn-accent" id="rc-trace">${traced ? '🔄 Reset Explorer' : '🔍 Reveal Exact Reference Link'}</button>
             <button class="btn-ghost" id="rc-speak">🔊 Listen</button>
           </div>
           <div class="toy-controls">
@@ -441,8 +471,16 @@ window.BookToys = (function () {
         container.querySelector('#pf-go-ref').addEventListener('click', () => { tab = 'ref'; Audio.play('click'); render(); });
       } else {
         const rc = stage.referenceChains[rIdx];
-        container.querySelector('#rc-trace').addEventListener('click', () => { traced = !traced; Audio.play('scan'); render(); });
-        container.querySelector('#rc-next').addEventListener('click', () => { rIdx = (rIdx + 1) % stage.referenceChains.length; traced = false; Audio.play('click'); render(); });
+        container.querySelectorAll('[data-ref-chunk]').forEach((b) =>
+          b.addEventListener('click', () => {
+            pickedChunk = Number(b.dataset.refChunk);
+            traced = true;
+            Audio.play('scan');
+            render();
+          })
+        );
+        container.querySelector('#rc-trace').addEventListener('click', () => { traced = !traced; if (!traced) pickedChunk = null; Audio.play('scan'); render(); });
+        container.querySelector('#rc-next').addEventListener('click', () => { rIdx = (rIdx + 1) % stage.referenceChains.length; traced = false; pickedChunk = null; Audio.play('click'); render(); });
         container.querySelector('#rc-speak').addEventListener('click', () => speakSafe(`${rc.context} ${rc.anchor} ${rc.follow}`));
         container.querySelector('#s3-go-read').addEventListener('click', () => onJumpReading());
       }
@@ -777,11 +815,20 @@ window.BookToys = (function () {
   function renderMultiLensToy(container, stage, onJumpReading) {
     let tab = 'lenses';
     let iIdx = 0;
+    let lensA = 0;
+    let lensB = 1;
+
+    function buildSynthesis(aText, bText) {
+      const cleanA = aText.replace(/\.$/, '');
+      const lowerA = cleanA.charAt(0).toLowerCase() + cleanA.slice(1);
+      const lowerB = bText.charAt(0).toLowerCase() + bText.slice(1);
+      return `While ${lowerA}, it is equally important to note that ${lowerB}`;
+    }
 
     function render() {
       const tabsHtml = `
         <div class="toy-tabs">
-          <button class="toy-tab-btn ${tab === 'lenses' ? 'active' : ''}" data-tab="lenses">🔭 1. 4-Lens Issue Rotator (四维思辨透镜)</button>
+          <button class="toy-tab-btn ${tab === 'lenses' ? 'active' : ''}" data-tab="lenses">🔭 1. 4-Lens Concession Synthesizer (双视角拼接器)</button>
           <button class="toy-tab-btn ${tab === 'concession' ? 'active' : ''}" data-tab="concession">🌉 2. Concession Bridges (高阶让步桥)</button>
         </div>
       `;
@@ -790,21 +837,33 @@ window.BookToys = (function () {
 
       if (tab === 'lenses') {
         const item = stage.lensIssues[iIdx];
+        const synthSentence = buildSynthesis(item.lenses[lensA].text, item.lenses[lensB].text);
         bodyHtml = `
           <div class="toy-prompt">
             <span>${item.issue}</span>
             <button class="btn-secondary" id="ml-next" style="padding:6px 12px;font-size:12px;">Next Issue (${iIdx + 1}/${stage.lensIssues.length}) →</button>
           </div>
+          <div style="font-size:12.5px;color:var(--ink-secondary);margin-bottom:10px;">Tap any 2 lenses below to combine them live into a balanced Academic concession sentence (点选任意两个视角，实时拼接让步句):</div>
           <div class="prism-grid">
             ${item.lenses
               .map(
-                (ln, i) => `<button class="prism-card" data-lens="${i}">
-                  <span class="prism-reg">${ln.tag}</span>
+                (ln, i) => `<button class="prism-card ${i === lensA ? 'lens-selected-a' : i === lensB ? 'lens-selected-b' : ''}" data-lens="${i}">
+                  <span class="prism-reg">${ln.tag} ${i === lensA ? '· [A: Concession]' : i === lensB ? '· [B: Main Stance]' : ''}</span>
                   <span style="font-size:14.5px;font-weight:700;color:var(--ink-primary);line-height:1.55;">${ln.text}</span>
-                  <span style="font-size:12px;color:var(--ink-muted);margin-top:auto;">🔊 Tap to hear angle</span>
+                  <span style="font-size:12px;color:var(--ink-muted);margin-top:auto;">🔊 Tap to select &amp; hear</span>
                 </button>`
               )
               .join('')}
+          </div>
+          <div class="synth-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+              <span style="font-size:11.5px;font-weight:800;color:#5eead4;text-transform:uppercase;">⚡ Live Synthesised Concession (${item.lenses[lensA].tag} → ${item.lenses[lensB].tag})</span>
+              <div style="display:flex;gap:6px;">
+                <button class="btn-ghost" id="ml-swap-ab" style="padding:4px 10px;font-size:11.5px;color:#151922;">🔄 Swap A ↔ B</button>
+                <button class="btn-ghost" id="ml-speak-synth" style="padding:4px 10px;font-size:11.5px;color:#151922;">🔊 Listen Synthesis</button>
+              </div>
+            </div>
+            <div style="font-size:15.5px;font-weight:700;line-height:1.6;">“${escapeHtml(synthSentence)}”</div>
           </div>
           <div class="toy-controls">
             <button class="btn-ghost" id="ml-speak-all">🔊 Listen All 4 Lenses</button>
@@ -851,10 +910,19 @@ window.BookToys = (function () {
 
       if (tab === 'lenses') {
         const item = stage.lensIssues[iIdx];
+        const synthSentence = buildSynthesis(item.lenses[lensA].text, item.lenses[lensB].text);
         container.querySelectorAll('[data-lens]').forEach((b) =>
-          b.addEventListener('click', () => { Audio.play('click'); speakSafe(item.lenses[Number(b.dataset.lens)].text); })
+          b.addEventListener('click', () => {
+            const idx = Number(b.dataset.lens);
+            if (idx !== lensA && idx !== lensB) { lensA = lensB; lensB = idx; }
+            Audio.play('scan');
+            speakSafe(item.lenses[idx].text);
+            render();
+          })
         );
-        container.querySelector('#ml-next').addEventListener('click', () => { iIdx = (iIdx + 1) % stage.lensIssues.length; Audio.play('click'); render(); });
+        container.querySelector('#ml-swap-ab').addEventListener('click', () => { const tmp = lensA; lensA = lensB; lensB = tmp; Audio.play('scan'); render(); });
+        container.querySelector('#ml-speak-synth').addEventListener('click', () => speakSafe(synthSentence));
+        container.querySelector('#ml-next').addEventListener('click', () => { iIdx = (iIdx + 1) % stage.lensIssues.length; lensA = 0; lensB = 1; Audio.play('click'); render(); });
         container.querySelector('#ml-speak-all').addEventListener('click', () => speakSafe(item.lenses.map((l) => l.text).join(' ')));
         container.querySelector('#ml-go-conc').addEventListener('click', () => { tab = 'concession'; Audio.play('click'); render(); });
       } else {
@@ -1013,11 +1081,23 @@ window.BookToys = (function () {
   function renderTrendProcessToy(container, stage, onJumpReading) {
     let tab = 'trend';
     let tIdx = 0;
+    let useSlopeDial = false;
+    let slopeVal = 2;
+
+    const SLOPE_MAP = {
+      '-3': { endY: 112, endPct: 12, color: '#dc2626', verb: 'plummeted / fell sharply', noun: 'a dramatic collapse', ex: 'Output plummeted by 38 percentage points, dropping from 50% to 12%.' },
+      '-2': { endY: 96, endPct: 28, color: '#ea580c', verb: 'declined steadily', noun: 'a steady downward trend', ex: 'Output declined steadily by 22 percentage points, falling from 50% to 28%.' },
+      '-1': { endY: 78, endPct: 42, color: '#d97706', verb: 'edged down / dipped slightly', noun: 'a marginal decline', ex: 'Output edged down by 8 percentage points, dipping from 50% to 42%.' },
+      '0':  { endY: 66, endPct: 50, color: '#4e5460', verb: 'remained stable / plateaued', noun: 'a period of stability', ex: 'Output remained stable at 50% throughout the decade.' },
+      '1':  { endY: 54, endPct: 58, color: '#0f9d68', verb: 'edged up / rose modestly', noun: 'a slight upward drift', ex: 'Output rose modestly by 8 percentage points, climbing from 50% to 58%.' },
+      '2':  { endY: 36, endPct: 74, color: '#0f766e', verb: 'climbed steadily', noun: 'a consistent rise', ex: 'Output climbed steadily by 24 percentage points, rising from 50% to 74%.' },
+      '3':  { endY: 18, endPct: 92, color: '#1e40af', verb: 'surged / rose sharply', noun: 'a pronounced surge', ex: 'Output surged by 42 percentage points, climbing from 50% to 92%.' }
+    };
 
     function render() {
       const tabsHtml = `
         <div class="toy-tabs">
-          <button class="toy-tab-btn ${tab === 'trend' ? 'active' : ''}" data-tab="trend">📈 1. Trend Curves (走势)</button>
+          <button class="toy-tab-btn ${tab === 'trend' ? 'active' : ''}" data-tab="trend">📈 1. Trend Curves &amp; Slope Dial (走势操控)</button>
           <button class="toy-tab-btn ${tab === 'prop' ? 'active' : ''}" data-tab="prop">🥧 2. Proportions &amp; Tables (比例倍数)</button>
           <button class="toy-tab-btn ${tab === 'process' ? 'active' : ''}" data-tab="process">🔄 3. Process Flows (流程)</button>
           <button class="toy-tab-btn ${tab === 'map' ? 'active' : ''}" data-tab="map">🗺️ 4. Map Evolution (地图)</button>
@@ -1028,31 +1108,45 @@ window.BookToys = (function () {
 
       if (tab === 'trend') {
         const tr = stage.trends[tIdx];
+        const dial = SLOPE_MAP[String(slopeVal)];
+        const activePath = useSlopeDial ? `M 20 66 Q 110 ${Math.round((66 + dial.endY) / 2)} 200 ${dial.endY}` : tr.path;
+        const activeColor = useSlopeDial ? dial.color : tr.color;
+        const activeVerb = useSlopeDial ? dial.verb : tr.verbForm;
+        const activeNoun = useSlopeDial ? dial.noun : tr.nounForm;
+        const activeEx = useSlopeDial ? dial.ex : tr.ex;
+
         bodyHtml = `
-          <div class="toy-prompt">
-            <span>Pick a curve shape to link the visual trajectory directly to Academic trend language:</span>
+          <div class="slope-dial-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+              <span style="font-size:12px;font-weight:800;color:var(--accent-indigo);">🎚️ Live Slope &amp; Delta Simulator (拖动斜率滑块，看动词力度与 by/to 介词实时联动)</span>
+              <span style="font-size:12px;font-weight:800;color:var(--accent-teal);">Start: 50% → End: ${dial.endPct}%</span>
+            </div>
+            <input type="range" min="-3" max="3" step="1" value="${slopeVal}" id="tr-slope-slider" class="lens-slider" style="margin:4px 0;" />
+            <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--ink-secondary);">
+              <span>📉 -3 Plummet</span><span>0 Plateau</span><span>📈 +3 Surge</span>
+            </div>
           </div>
           <div class="chip-bank">
-            ${stage.trends.map((t, i) => `<button class="word-chip ${i === tIdx ? 'type-teal' : ''}" data-trend="${i}">${t.label}</button>`).join('')}
+            ${stage.trends.map((t, i) => `<button class="word-chip ${!useSlopeDial && i === tIdx ? 'type-teal' : ''}" data-trend="${i}">${t.label}</button>`).join('')}
           </div>
           <div class="trend-stage">
             <div class="trend-svg-wrap">
               <svg width="220" height="135" viewBox="0 0 220 135">
                 <line x1="15" y1="120" x2="210" y2="120" stroke="#cfc8ba" stroke-width="2" />
                 <line x1="15" y1="12" x2="15" y2="120" stroke="#cfc8ba" stroke-width="2" />
-                <path d="${tr.path}" fill="none" stroke="${tr.color}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
-                ${tr.path2 ? `<path d="${tr.path2}" fill="none" stroke="#94a3b8" stroke-width="3" stroke-dasharray="5 5" stroke-linecap="round" />` : ''}
+                <path d="${activePath}" fill="none" stroke="${activeColor}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+                ${!useSlopeDial && tr.path2 ? `<path d="${tr.path2}" fill="none" stroke="#94a3b8" stroke-width="3" stroke-dasharray="5 5" stroke-linecap="round" />` : ''}
               </svg>
             </div>
             <div>
               <div style="font-size:12px;font-weight:800;color:var(--accent-teal);margin-bottom:4px;">VERB + ADVERB FORM</div>
-              <div style="font-size:16px;font-weight:900;margin-bottom:10px;">${tr.verbForm}</div>
+              <div style="font-size:16px;font-weight:900;margin-bottom:10px;">${activeVerb}</div>
               <div style="font-size:12px;font-weight:800;color:var(--accent-indigo);margin-bottom:4px;">NOUN + ADJECTIVE FORM</div>
-              <div style="font-size:15px;font-weight:800;margin-bottom:10px;">${tr.nounForm}</div>
+              <div style="font-size:15px;font-weight:800;margin-bottom:10px;">${activeNoun}</div>
               <div style="font-size:14px;background:var(--bg-card);padding:10px 12px;border-radius:10px;border:1px solid var(--border-soft);">
-                “${tr.ex}”
+                “${activeEx}”
               </div>
-              ${tr.tip ? `<div style="font-size:12.5px;color:var(--ink-secondary);margin-top:8px;">💡 ${tr.tip}</div>` : ''}
+              ${!useSlopeDial && tr.tip ? `<div style="font-size:12.5px;color:var(--ink-secondary);margin-top:8px;">💡 ${tr.tip}</div>` : '<div style="font-size:12.5px;color:var(--ink-secondary);margin-top:8px;">💡 Notice: <strong>by</strong> = gap (差值), <strong>to</strong> = final level (终点).</div>'}
             </div>
           </div>
           <div class="toy-controls">
@@ -1144,10 +1238,20 @@ window.BookToys = (function () {
 
       if (tab === 'trend') {
         const tr = stage.trends[tIdx];
+        const dial = SLOPE_MAP[String(slopeVal)];
+        const slider = container.querySelector('#tr-slope-slider');
+        if (slider) {
+          slider.addEventListener('input', () => {
+            slopeVal = Number(slider.value);
+            useSlopeDial = true;
+            Audio.play('scan');
+            render();
+          });
+        }
         container.querySelectorAll('[data-trend]').forEach((b) =>
-          b.addEventListener('click', () => { tIdx = Number(b.dataset.trend); Audio.play('click'); speakSafe(stage.trends[tIdx].ex); render(); })
+          b.addEventListener('click', () => { useSlopeDial = false; tIdx = Number(b.dataset.trend); Audio.play('click'); speakSafe(stage.trends[tIdx].ex); render(); })
         );
-        container.querySelector('#tr-speak').addEventListener('click', () => speakSafe(tr.ex));
+        container.querySelector('#tr-speak').addEventListener('click', () => speakSafe(useSlopeDial ? dial.ex : tr.ex));
         container.querySelector('#tr-go-prop').addEventListener('click', () => { tab = 'prop'; Audio.play('click'); render(); });
       } else if (tab === 'prop') {
         container.querySelectorAll('[data-prop]').forEach((b) =>
@@ -1181,7 +1285,11 @@ window.BookToys = (function () {
 
     let showZh = false;
     let showHighlights = true;
+    let blindMode = false;
+    let revealedLines = new Set();
+    let shadowPauseMs = 2500;
     let activeLineIdx = -1;
+    let loopingIdx = -1;
 
     function updateActiveHighlight(idx) {
       activeLineIdx = idx;
@@ -1191,11 +1299,12 @@ window.BookToys = (function () {
     }
 
     function render() {
+      const pauseSteps = [1500, 2500, 4000];
       container.innerHTML = `
         <div class="toy-header">
           <div class="toy-title-group">
             <span class="toy-pill" style="background:var(--accent-indigo);">Pure Input · Micro-Reading</span>
-            <span class="toy-name">📖 Academic Micro-Reading &amp; Shadow Player (学术微短读与跟读)</span>
+            <span class="toy-name">📖 Academic Micro-Reading &amp; Shadow Player (学术微短读与盲听跟读)</span>
           </div>
           <span class="toy-level-indicator">${isStudied() ? '✅ Studied (已精读)' : 'Open Input'}</span>
         </div>
@@ -1204,17 +1313,23 @@ window.BookToys = (function () {
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
               <strong style="font-size:15px;">${stage.reading.title}</strong>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button class="btn-ghost ${blindMode ? 'active-slow' : ''}" id="rd-toggle-blind" style="padding:6px 11px;font-size:12px;" title="Blur English lines to train pure ear decoding first">
+                  ${blindMode ? '👁️ Reveal All (取消盲听)' : '🙈 Blind Listen (盲听遮罩)'}
+                </button>
                 <button class="btn-ghost" id="rd-toggle-hl" style="padding:6px 11px;font-size:12px;">
                   ${showHighlights ? '✨ Highlights On' : '✨ Show Highlights'}
                 </button>
                 <button class="btn-ghost" id="rd-toggle-zh" style="padding:6px 11px;font-size:12px;">
                   ${showZh ? '🙈 Hide CN' : '🈶 Show CN'}
                 </button>
+                <button class="btn-ghost" id="rd-pause-cycle" style="padding:6px 10px;font-size:12px;" title="Cycle Shadow Mode pause length">
+                  ⏱️ ${(shadowPauseMs / 1000).toFixed(1)}s Pause
+                </button>
                 <button class="btn-ghost" id="rd-speak-all" style="padding:6px 11px;font-size:12px;">
                   🔊 Listen All
                 </button>
-                <button class="btn-ghost" id="rd-shadow-play" style="padding:6px 11px;font-size:12px;border-color:var(--accent-teal);color:var(--accent-teal);" title="Reads 1 line, pauses 2.4s for you to repeat aloud">
-                  🗣️ Shadow Mode (留白跟读)
+                <button class="btn-ghost" id="rd-shadow-play" style="padding:6px 11px;font-size:12px;border-color:var(--accent-teal);color:var(--accent-teal);">
+                  🗣️ Shadow Mode
                 </button>
                 <button class="btn-ghost" id="rd-stop-audio" style="padding:6px 10px;font-size:12px;" title="Stop speech immediately">
                   ⏹ Stop
@@ -1223,21 +1338,25 @@ window.BookToys = (function () {
             </div>
             <div class="story-lines">
               ${stage.reading.lines
-                .map(
-                  (line, i) => `<button class="story-line-btn ${i === activeLineIdx ? 'reading-active' : ''}" data-rd-line="${i}" title="Tap to speak this line (点击单句精听)">
+                .map((line, i) => {
+                  const isBlurred = blindMode && !revealedLines.has(i);
+                  return `<div class="story-line-btn ${i === activeLineIdx ? 'reading-active' : ''}" data-rd-line="${i}" style="cursor:pointer;" title="${isBlurred ? 'Tap to hear & reveal this line' : 'Tap to speak this line'}">
                     <span class="story-line-text">
-                      <span>${showHighlights ? highlightLine(line, stage.reading.highlights) : escapeHtml(line)}</span>
+                      <span class="${isBlurred ? 'blind-blur' : ''}">${showHighlights ? highlightLine(line, stage.reading.highlights) : escapeHtml(line)}</span>
                       ${showZh && stage.reading.zh && stage.reading.zh[i] ? `<span class="story-line-zh">${escapeHtml(stage.reading.zh[i])}</span>` : ''}
                     </span>
-                    <span class="story-line-icon">🔊</span>
-                  </button>`
-                )
+                    <span style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0;">
+                      <button class="loop-mini-btn ${loopingIdx === i ? 'active' : ''}" data-rd-loop="${i}" title="Loop this single line (单句循环跟读)">🔁</button>
+                      <span class="story-line-icon">🔊</span>
+                    </span>
+                  </div>`;
+                })
                 .join('')}
             </div>
           </div>
 
           <div class="toy-controls" style="margin-top:0;padding-top:14px;">
-            <span class="toy-hint">Use 🗣️ Shadow Mode for automatic 2.4s pauses after each sentence to repeat aloud.</span>
+            <span class="toy-hint">Tip: Turn on 🙈 Blind Listen first, hit 🔊 Listen All, or tap 🔁 on any tricky sentence to loop it!</span>
             <button class="${isStudied() ? 'btn-secondary' : 'btn-primary'}" id="rd-mark-studied">
               ${isStudied() ? '✓ Studied (点击可取消标记)' : '✓ Mark Stage as Studied (标记本阶已精读)'}
             </button>
@@ -1245,38 +1364,76 @@ window.BookToys = (function () {
         </div>
       `;
 
+      container.querySelector('#rd-toggle-blind').addEventListener('click', () => {
+        blindMode = !blindMode;
+        revealedLines = new Set();
+        Audio.play('click');
+        render();
+      });
       container.querySelector('#rd-toggle-hl').addEventListener('click', () => { showHighlights = !showHighlights; Audio.play('click'); render(); });
       container.querySelector('#rd-toggle-zh').addEventListener('click', () => { showZh = !showZh; Audio.play('click'); render(); });
+      container.querySelector('#rd-pause-cycle').addEventListener('click', () => {
+        const nextIdx = (pauseSteps.indexOf(shadowPauseMs) + 1) % pauseSteps.length;
+        shadowPauseMs = pauseSteps[nextIdx];
+        Audio.play('click');
+        render();
+      });
       container.querySelector('#rd-speak-all').addEventListener('click', () => {
+        loopingIdx = -1;
         const ok = Audio.speakQueue(stage.reading.lines, {
           pauseMs: 450,
           onLineStart: (idx) => updateActiveHighlight(idx),
           onDone: () => updateActiveHighlight(-1)
         });
-        if (!ok && typeof window.showBookToast === 'function') {
-          window.showBookToast('🔇 Speech muted or unavailable');
-        }
+        if (!ok && typeof window.showBookToast === 'function') window.showBookToast('🔇 Speech muted or unavailable');
       });
       container.querySelector('#rd-shadow-play').addEventListener('click', () => {
+        loopingIdx = -1;
         if (typeof window.showBookToast === 'function') {
-          window.showBookToast('🗣️ Shadow Mode: repeat aloud during each 2.4s pause! (跟读模式：每句后留白2.4秒)');
+          window.showBookToast(`🗣️ Shadow Mode: repeat aloud during each ${(shadowPauseMs / 1000).toFixed(1)}s pause!`);
         }
         const ok = Audio.speakQueue(stage.reading.lines, {
-          pauseMs: 2400,
+          pauseMs: shadowPauseMs,
           onLineStart: (idx) => updateActiveHighlight(idx),
           onDone: () => updateActiveHighlight(-1)
         });
-        if (!ok && typeof window.showBookToast === 'function') {
-          window.showBookToast('🔇 Speech muted or unavailable');
-        }
+        if (!ok && typeof window.showBookToast === 'function') window.showBookToast('🔇 Speech muted or unavailable');
       });
       container.querySelector('#rd-stop-audio').addEventListener('click', () => {
         Audio.stop();
+        loopingIdx = -1;
         updateActiveHighlight(-1);
+        render();
       });
-      container.querySelectorAll('[data-rd-line]').forEach((b) =>
-        b.addEventListener('click', () => {
-          const idx = Number(b.dataset.rdLine);
+      container.querySelectorAll('[data-rd-loop]').forEach((btn) =>
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const idx = Number(btn.dataset.rdLoop);
+          if (loopingIdx === idx) {
+            Audio.stop();
+            loopingIdx = -1;
+            updateActiveHighlight(-1);
+            render();
+            return;
+          }
+          loopingIdx = idx;
+          updateActiveHighlight(idx);
+          const ok = Audio.speakLoop(stage.reading.lines[idx], {
+            pauseMs: shadowPauseMs,
+            onDone: () => { loopingIdx = -1; }
+          });
+          if (!ok && typeof window.showBookToast === 'function') window.showBookToast('🔇 Speech muted or unavailable');
+          render();
+        })
+      );
+      container.querySelectorAll('[data-rd-line]').forEach((row) =>
+        row.addEventListener('click', () => {
+          const idx = Number(row.dataset.rdLine);
+          loopingIdx = -1;
+          if (blindMode && !revealedLines.has(idx)) {
+            revealedLines.add(idx);
+            render();
+          }
           updateActiveHighlight(idx);
           speakSafe(stage.reading.lines[idx]);
         })

@@ -510,6 +510,47 @@ button:active { transform: scale(0.97); }
   font-size: 13px; color: var(--ink-primary); background: var(--bg-subtle);
   padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border-soft);
 }
+.ce-header-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ce-speak-mini {
+  font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 6px;
+  background: rgba(255,255,255,0.75); border: 1px solid rgba(0,0,0,0.12); margin-left: 6px;
+}
+.ce-reveal-btn {
+  width: 100%; padding: 9px 14px; border-radius: 10px; font-size: 13px; font-weight: 800;
+  background: var(--bg-subtle); border: 1.5px dashed var(--border-strong); color: var(--ink-primary);
+  text-align: center;
+}
+.ce-reveal-btn:hover { border-color: var(--accent-teal); background: var(--accent-teal-bg); color: var(--accent-teal); }
+
+/* Blind Listen Mask, Loop Button & L3 Toy Enhancements */
+.blind-blur {
+  filter: blur(6px); user-select: none; transition: filter 0.2s ease; cursor: pointer;
+}
+.blind-blur:hover { filter: blur(4px); }
+.blind-blur.revealed { filter: none; user-select: text; }
+.loop-mini-btn {
+  padding: 2px 7px; border-radius: 6px; font-size: 12px; font-weight: 700;
+  border: 1px solid var(--border-soft); background: var(--bg-card); flex-shrink: 0;
+}
+.loop-mini-btn.active { background: var(--accent-teal); color: #fff; border-color: var(--accent-teal); }
+.ref-token-btn {
+  display: inline-block; padding: 2px 7px; margin: 2px 2px; border-radius: 7px;
+  border: 1px dashed var(--border-strong); background: var(--bg-subtle);
+  font-size: 17px; font-weight: 700; color: var(--ink-primary);
+}
+.ref-token-btn:hover { border-color: var(--accent-indigo); background: var(--accent-indigo-bg); }
+.ref-token-btn.picked-other { border-color: var(--warm-amber); background: var(--warm-amber-bg); color: #92400e; }
+.ref-token-btn.picked-target { border-color: var(--seed-green); background: var(--seed-green-bg); color: #065f46; font-weight: 900; }
+.lens-selected-a { border-color: var(--warm-amber) !important; background: var(--warm-amber-bg) !important; }
+.lens-selected-b { border-color: var(--accent-teal) !important; background: var(--accent-teal-bg) !important; }
+.synth-box {
+  margin-top: 14px; padding: 14px 16px; border-radius: 12px;
+  background: #131c2e; color: #f8fafc; border: 1px solid rgba(45, 212, 191, 0.35);
+}
+.slope-dial-box {
+  background: var(--bg-subtle); border: 1px solid var(--border-soft);
+  border-radius: 12px; padding: 12px 16px; margin-bottom: 14px;
+}
 
 /* Toast */
 .toast {

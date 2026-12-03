@@ -213,5 +213,44 @@ window.BookAudio = (function () {
     return soundEnabled;
   }
 
-  return { play, speak, speakQueue, stop, toggle, toggleSlow, isSlow, toggleAccent, getAccent };
+  function speakLoop(text, opts) {
+    if (!soundEnabled) return false;
+    if (!('speechSynthesis' in window) || !window.speechSynthesis) return false;
+    if (!text) return false;
+    stop();
+    const myToken = queueToken;
+    const pauseMs = opts && typeof opts.pauseMs === 'number' ? opts.pauseMs : 2000;
+    const onDone = opts && typeof opts.onDone === 'function' ? opts.onDone : null;
+
+    function runOnce() {
+      if (myToken !== queueToken || !soundEnabled) {
+        if (onDone) onDone();
+        return;
+      }
+      try {
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = accent;
+        utter.rate = slowMode ? 0.75 : 0.96;
+        utter.pitch = 1.0;
+        const voice = pickEnglishVoice();
+        if (voice) utter.voice = voice;
+        utter.onend = function () {
+          if (myToken !== queueToken) return;
+          queueTimer = setTimeout(runOnce, pauseMs);
+        };
+        utter.onerror = function () {
+          if (myToken !== queueToken) return;
+          if (onDone) onDone();
+        };
+        window.speechSynthesis.speak(utter);
+      } catch (_) {
+        if (onDone) onDone();
+      }
+    }
+
+    runOnce();
+    return true;
+  }
+
+  return { play, speak, speakQueue, speakLoop, stop, toggle, toggleSlow, isSlow, toggleAccent, getAccent };
 })();
